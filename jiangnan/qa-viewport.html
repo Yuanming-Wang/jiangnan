@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Local viewport validation</title><style>html,body{margin:0;background:#0c1416}iframe{border:0;display:block}</style><iframe title="江南视觉验收"></iframe><script>
+const params=new URLSearchParams(location.search),w=Number(params.get('w'))||1440,h=Number(params.get('h'))||900;
+const frame=document.querySelector('iframe');frame.width=w;frame.height=h;document.body.style.width=w+'px';document.body.style.height=h+'px';frame.src=params.has('baseline')?'dist/index.html':'index.html';
+window.qa={frames:[],shots:[],errors:[]};
+frame.addEventListener('load',()=>{
+  const win=frame.contentWindow,J=win.JN;if(!J?.fx)return;
+  win.addEventListener('error',e=>qa.errors.push(e.message));
+  let previous=performance.now(),lastShot=-1;
+  qa.inputs=[];for(const event of ['pointerdown','pointerup','wheel','keydown','click'])win.addEventListener(event,e=>qa.inputs.push([event,e.isTrusted,e.target.id||e.target.nodeName,performance.now()]),{passive:true});
+  const render=J.fx.render;
+  J.fx.render=function(world,t){
+    if(J.renderer){J.renderer.info.autoReset=false;J.renderer.info.reset();}
+    render(world,t);
+    const now=performance.now(),p=J.tour?.progress??win.scrollY/(h*1.58);
+    if(qa.frames.length<50000)qa.frames.push([now,now-previous,t,p,...world.camera.position.toArray(),...world.camera.quaternion.toArray(),J.renderer?.info.render.calls]);previous=now;
+    if(Math.floor(t)!==lastShot&&qa.shots.length<130){
+      lastShot=Math.floor(t);
+      const cv=document.createElement('canvas');cv.width=288;cv.height=Math.round(288*h/w)+22;
+      const g=cv.getContext('2d');g.drawImage(win.document.getElementById('gl'),0,0,288,cv.height-22);g.fillStyle='#0c1416';g.fillRect(0,cv.height-22,288,22);g.fillStyle='#d6ecf0';g.font='12px sans-serif';g.fillText(t.toFixed(1)+' s / '+p.toFixed(2),8,cv.height-7);qa.shots.push(cv);
+    }
+  };
+});
+window.contactSheet=async(name)=>{const cols=5,cellH=qa.shots[0].height,cv=document.createElement('canvas');cv.width=cols*288;cv.height=Math.ceil(qa.shots.length/cols)*cellH;const g=cv.getContext('2d');qa.shots.forEach((shot,i)=>g.drawImage(shot,(i%cols)*288,Math.floor(i/cols)*cellH));return fetch('http://127.0.0.1:4174/?name='+encodeURIComponent(name),{method:'POST',body:cv.toDataURL()}).then(r=>r.text());};
+</script>
